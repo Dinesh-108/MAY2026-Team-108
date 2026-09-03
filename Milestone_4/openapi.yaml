@@ -1,0 +1,521 @@
+openapi: 3.0.3
+info:
+  title: Vector Stack IIT Madras Student Portal API
+  version: 2.0.0
+  description: >
+    Complete Swagger/OpenAPI 3.0 specification for Vector Stack - IIT Madras Center for Innovation (CFI) & Club Management Platform.
+    Includes user stories mapping (x-user-story), comprehensive error schemas, and full CRUD request/response definitions.
+servers:
+  - url: http://localhost:3000/api
+    description: Local Development & Staging Server
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    SessionHeader:
+      type: apiKey
+      in: header
+      name: x-session-token
+  schemas:
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          example: "Invalid email or password"
+        details:
+          type: string
+          example: "Only @smail.iitm.ac.in domain email addresses are permitted."
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 101
+        fullName:
+          type: string
+          example: "Dinesh Falle"
+        email:
+          type: string
+          example: "ee25b049@smail.iitm.ac.in"
+        phone:
+          type: string
+          example: "+91 98765 00000"
+        department:
+          type: string
+          enum: [Core Team, Software & AI, Media & Design, Robotics & Hardware, Events & Operations]
+        academicYear:
+          type: integer
+          example: 2
+        role:
+          type: string
+          enum: [Member, Coordinator, Super Coordinator, Club Head, Faculty Advisor, Admin]
+        currentClubId:
+          type: integer
+          example: 1
+        joinedDate:
+          type: string
+          format: date-time
+        status:
+          type: string
+          example: "Active"
+    Announcement:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 201
+        clubId:
+          type: integer
+          example: 1
+        title:
+          type: string
+          example: "Mid-Semester CFI All-Hands Review"
+        content:
+          type: string
+        authorName:
+          type: string
+          example: "Dinesh Falle"
+        authorRole:
+          type: string
+          example: "Club Head"
+        priority:
+          type: string
+          enum: [Normal, High, Urgent]
+        targetChannels:
+          type: array
+          items:
+            type: string
+        date:
+          type: string
+          format: date-time
+        readCount:
+          type: integer
+          example: 42
+    Event:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 301
+        title:
+          type: string
+          example: "Autonomous Mobile Robot Workshop"
+        description:
+          type: string
+        date:
+          type: string
+        time:
+          type: string
+        location:
+          type: string
+        category:
+          type: string
+        organizerName:
+          type: string
+        attendeesCount:
+          type: integer
+    Task:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 401
+        title:
+          type: string
+          example: "Design Brand Guidelines for Tech Expo"
+        assigneeName:
+          type: string
+        deadline:
+          type: string
+        status:
+          type: string
+          enum: [Not Started, In Progress, Waiting Review, Completed, Rejected]
+        priority:
+          type: string
+          enum: [Low, Medium, High, Critical]
+        progressPercent:
+          type: integer
+          example: 66
+    AttendanceSession:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 701
+        eventTitle:
+          type: string
+        date:
+          type: string
+        sessionType:
+          type: string
+        attendanceMethod:
+          type: string
+          enum: [QR Code, Manual]
+        qrCodeUrl:
+          type: string
+        presentCount:
+          type: integer
+
+paths:
+  /health:
+    get:
+      summary: Health Check
+      description: Returns server operational status and ISO timestamp.
+      x-user-story: "US-SYS-01: System Availability Monitoring"
+      responses:
+        '200':
+          description: Server is online
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "ok"
+                  timestamp:
+                    type: string
+                    format: date-time
+
+  /auth/login:
+    post:
+      summary: User Authentication Login
+      description: Authenticate user using smail domain email and password. Restricted to @smail.iitm.ac.in emails.
+      x-user-story: "US-AUTH-01: Domain Restricted Login"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  example: "admin@smail.iitm.ac.in"
+                password:
+                  type: string
+                  example: "Admin@test"
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                    example: "token-100-a1b2c3d4"
+                  user:
+                    $ref: '#/components/schemas/User'
+        '400':
+          description: Invalid email domain or missing parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/register:
+    post:
+      summary: Register New Student Member
+      description: Create a new account. Validates @smail.iitm.ac.in domain requirement.
+      x-user-story: "US-AUTH-02: Member Self-Registration"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, fullName, password]
+              properties:
+                email:
+                  type: string
+                  example: "ee25b049@smail.iitm.ac.in"
+                fullName:
+                  type: string
+                  example: "Dinesh Falle"
+                password:
+                  type: string
+                  example: "password123"
+                department:
+                  type: string
+                  example: "Software & AI"
+                academicYear:
+                  type: integer
+                  example: 2
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                  user:
+                    $ref: '#/components/schemas/User'
+        '400':
+          description: Domain validation failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Email already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/me:
+    get:
+      summary: Get Current Profile
+      description: Retrieve session profile for the authenticated bearer or session header.
+      x-user-story: "US-AUTH-03: User Profile Context"
+      security:
+        - BearerAuth: []
+        - SessionHeader: []
+      responses:
+        '200':
+          description: Profile retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Unauthorized session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /announcements:
+    get:
+      summary: List Announcements
+      description: Retrieve all official club announcements with author details and target channels.
+      x-user-story: "US-ANN-01: View Broadcast Announcements"
+      responses:
+        '200':
+          description: List of announcements
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Announcement'
+    post:
+      summary: Create Announcement
+      description: Post a new broadcast announcement and emit targeted notifications.
+      x-user-story: "US-ANN-02: Publish Channel Announcement"
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, content]
+              properties:
+                title:
+                  type: string
+                  example: "Urgent: Design Team Sync"
+                content:
+                  type: string
+                priority:
+                  type: string
+                  example: "Urgent"
+                targetChannels:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: Announcement published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Announcement'
+        '400':
+          description: Missing required fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /events:
+    get:
+      summary: List Events
+      description: Retrieve scheduled workshops, hackathons, and team syncs.
+      x-user-story: "US-EVT-01: Event Calendar & Schedule"
+      responses:
+        '200':
+          description: List of events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Event'
+    post:
+      summary: Schedule Event
+      description: Create a new club event or workshop.
+      x-user-story: "US-EVT-02: Create Club Event"
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, date, location]
+              properties:
+                title:
+                  type: string
+                date:
+                  type: string
+                time:
+                  type: string
+                location:
+                  type: string
+                category:
+                  type: string
+      responses:
+        '201':
+          description: Event created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+
+  /tasks:
+    get:
+      summary: List Assigned Tasks
+      description: Fetch tasks with status, priority, and checkpoint completion tracking.
+      x-user-story: "US-TSK-01: Task Kanban & Progress Tracking"
+      responses:
+        '200':
+          description: List of tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+    post:
+      summary: Assign New Task
+      description: Create task assignment with sequential checkpoints.
+      x-user-story: "US-TSK-02: Create Task with Checkpoints"
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, assigneeName, deadline]
+              properties:
+                title:
+                  type: string
+                assigneeName:
+                  type: string
+                deadline:
+                  type: string
+                priority:
+                  type: string
+      responses:
+        '201':
+          description: Task assigned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+
+  /attendance/sessions:
+    get:
+      summary: Get Attendance Sessions
+      description: Fetch QR and manual attendance check-in sessions.
+      x-user-story: "US-ATT-01: View Attendance Sessions"
+      responses:
+        '200':
+          description: Attendance sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AttendanceSession'
+    post:
+      summary: Generate QR Attendance Session
+      description: Create QR code attendance token session for event check-in.
+      x-user-story: "US-ATT-02: Generate QR Code Check-in"
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventTitle]
+              properties:
+                eventTitle:
+                  type: string
+                sessionType:
+                  type: string
+      responses:
+        '201':
+          description: Session created with SVG QR code token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttendanceSession'
+
+  /notifications:
+    get:
+      summary: Get User Notifications
+      description: Retrieve unread and historical notifications for current member.
+      x-user-story: "US-NTF-01: Receive In-App Alerts"
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Notification feed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+
+  /audit-logs:
+    get:
+      summary: View System Audit Trail
+      description: High-level system log of administrative role switches and policy changes.
+      x-user-story: "US-AUD-01: Administrative Audit Log"
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Audit logs list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object

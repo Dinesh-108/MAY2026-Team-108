@@ -1,0 +1,231 @@
+openapi: 3.0.3
+info:
+  title: Vector Stack API
+  version: 1.0.0
+  description: Swagger-compatible API documentation for the IIT Madras club operations platform.
+servers:
+  - url: http://localhost:3000/api
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        '200':
+          description: Service is healthy
+  /auth/register:
+    post:
+      summary: Register user
+      responses:
+        '201':
+          description: User created
+  /auth/login:
+    post:
+      summary: Login user
+      responses:
+        '200':
+          description: Login successful
+  /auth/logout:
+    post:
+      summary: Logout user
+      responses:
+        '200':
+          description: Logout successful
+  /auth/reset-password:
+    post:
+      summary: Reset password
+      responses:
+        '200':
+          description: Password updated
+  /auth/me:
+    get:
+      summary: Get current user
+      responses:
+        '200':
+          description: Current user returned
+  /announcements:
+    get:
+      summary: List announcements
+      responses:
+        '200':
+          description: Announcements list
+    post:
+      summary: Create announcement
+      responses:
+        '201':
+          description: Announcement created
+  /announcements/{id}:
+    patch:
+      summary: Update announcement
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Announcement updated
+    delete:
+      summary: Delete announcement
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '204':
+          description: Announcement deleted
+  /announcements/{id}/read:
+    post:
+      summary: Mark announcement as read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Read receipt recorded
+  /events:
+    get:
+      summary: List events
+      responses:
+        '200':
+          description: Events list
+    post:
+      summary: Create event
+      responses:
+        '201':
+          description: Event created
+  /events/{id}/register:
+    post:
+      summary: Register for event
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '201':
+          description: Registration created
+  /tasks:
+    get:
+      summary: List tasks
+      responses:
+        '200':
+          description: Tasks list
+    post:
+      summary: Create task
+      responses:
+        '201':
+          description: Task created
+  /tasks/{taskId}/checkpoints/{checkpointId}/toggle:
+    post:
+      summary: Toggle a task checkpoint
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: checkpointId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Checkpoint toggled
+  /tasks/{taskId}/checkpoints/{checkpointId}/proof:
+    post:
+      summary: Submit task proof
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: checkpointId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Proof stored
+  /discussions:
+    get:
+      summary: List discussions
+      responses:
+        '200':
+          description: Discussions list
+    post:
+      summary: Create discussion
+      responses:
+        '201':
+          description: Discussion created
+  /resources:
+    get:
+      summary: List resources
+      responses:
+        '200':
+          description: Resources list
+    post:
+      summary: Upload resource
+      responses:
+        '201':
+          description: Resource created
+  /attendance/sessions:
+    get:
+      summary: List attendance sessions
+      responses:
+        '200':
+          description: Attendance sessions list
+    post:
+      summary: Create attendance session
+      responses:
+        '201':
+          description: Attendance session created
+  /competitions:
+    get:
+      summary: List competitions
+      responses:
+        '200':
+          description: Competitions list
+    post:
+      summary: Create competition
+      responses:
+        '201':
+          description: Competition created
+  /notifications:
+    get:
+      summary: List notifications
+      responses:
+        '200':
+          description: Notifications list
+    post:
+      summary: Create notification
+      responses:
+        '201':
+          description: Notification created
+  /members:
+    get:
+      summary: List members
+      responses:
+        '200':
+          description: Members list
+  /search:
+    get:
+      summary: Search across workspace data
+      responses:
+        '200':
+          description: Search results
+  /analytics/summary:
+    get:
+      summary: Analytics summary
+      responses:
+        '200':
+          description: Aggregated analytics summary
