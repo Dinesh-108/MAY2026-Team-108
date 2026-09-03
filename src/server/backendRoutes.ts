@@ -901,12 +901,17 @@ interface PendingOtp {
   otp: string;
   expiresAt: number;
   attempts: number;
+  purpose: "registration" | "password-reset";
 }
 
 const pendingOtps = new Map<string, PendingOtp>();
 const verifiedEmails = new Set<string>();
 
-const getEmailHtml = (otp: string) => `
+const getEmailHtml = (otp: string, purpose: "registration" | "password-reset" = "registration") => {
+  const isPasswordReset = purpose === "password-reset";
+  const action = isPasswordReset ? "reset your Vector Stack password" : "verify your email and complete registration";
+  const fallbackMessage = isPasswordReset ? "If you did not request a password reset, you can safely ignore this email." : "If you did not initiate this request, you can safely ignore this email.";
+  return `
   <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 32px 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff; color: #0f172a;">
     <div style="text-align: center; margin-bottom: 24px;">
       <div style="display: inline-block; width: 44px; height: 44px; line-height: 44px; border-radius: 12px; background-color: #0f172a; color: #ffffff; font-weight: 800; font-size: 20px; margin-bottom: 12px;">V</div>
@@ -916,7 +921,7 @@ const getEmailHtml = (otp: string) => `
     <div style="border-top: 1px solid #f1f5f9; padding-top: 24px;">
       <p style="font-size: 15px; margin: 0 0 12px; line-height: 1.5;">Hello,</p>
       <p style="font-size: 14px; margin: 0 0 20px; line-height: 1.6; color: #334155;">
-        Thank you for onboarding to the <strong>Vector Stack Student Clubs Portal</strong>. Use the 6-digit verification code below to verify your email and complete registration:
+        Use the 6-digit verification code below to ${action} for the <strong>Vector Stack Student Clubs Portal</strong>:
       </p>
       <div style="background: #f8fafc; border: 2px dashed #94a3b8; border-radius: 12px; padding: 20px; text-align: center; margin: 24px 0;">
         <span style="font-size: 36px; font-weight: 800; letter-spacing: 8px; color: #2563eb; font-family: 'Courier New', Courier, monospace;">${otp}</span>
@@ -924,7 +929,7 @@ const getEmailHtml = (otp: string) => `
       <p style="font-size: 12px; color: #64748b; margin: 0 0 8px; line-height: 1.5;">
         &bull; This verification code expires in <strong>10 minutes</strong>.<br />
         &bull; Do not share this code with anyone.<br />
-        &bull; If you did not initiate this request, you can safely ignore this email.
+        &bull; ${fallbackMessage}
       </p>
     </div>
     <div style="border-top: 1px solid #f1f5f9; margin-top: 28px; padding-top: 16px; text-align: center;">
@@ -932,8 +937,9 @@ const getEmailHtml = (otp: string) => `
     </div>
   </div>
 `;
+};
 
-const sendVerificationEmail = async (toEmail: string, otp: string): Promise<{ sent: boolean; error?: string }> => {
+const sendVerificationEmail = async (toEmail: string, otp: string, purpose: "registration" | "password-reset" = "registration"): Promise<{ sent: boolean; error?: string }> => {
   const smtpHost = process.env.SMTP_HOST?.trim();
   const smtpPort = Number(process.env.SMTP_PORT || 587);
   const smtpUser = process.env.SMTP_USER?.trim();
@@ -962,8 +968,8 @@ const sendVerificationEmail = async (toEmail: string, otp: string): Promise<{ se
       await transporter.sendMail({
         from: `"Vector Stack IIT Madras" <${smtpUser}>`,
         to: toEmail,
-        subject: `Your Vector Stack Verification Code: ${otp}`,
-        html: getEmailHtml(otp),
+        subject: `Your Vector Stack ${purpose === "password-reset" ? "Password Reset" : "Verification"} Code: ${otp}`,
+        html: getEmailHtml(otp, purpose),
       });
       console.log(`[EMAIL DISPATCH - SMTP] Successfully sent verification code to ${toEmail}`);
       return { sent: true };
@@ -985,8 +991,8 @@ const sendVerificationEmail = async (toEmail: string, otp: string): Promise<{ se
         body: JSON.stringify({
           from: "Vector Stack <onboarding@resend.dev>",
           to: [toEmail],
-          subject: `Your Vector Stack Verification Code: ${otp}`,
-          html: getEmailHtml(otp),
+          subject: `Your Vector Stack ${purpose === "password-reset" ? "Password Reset" : "Verification"} Code: ${otp}`,
+          html: getEmailHtml(otp, purpose),
         }),
       });
       if (response.ok) {
@@ -1020,8 +1026,8 @@ const sendVerificationEmail = async (toEmail: string, otp: string): Promise<{ se
       await transporter.sendMail({
         from: `"Vector Stack IIT Madras" <${gmailUser}>`,
         to: toEmail,
-        subject: `Your Vector Stack Verification Code: ${otp}`,
-        html: getEmailHtml(otp),
+        subject: `Your Vector Stack ${purpose === "password-reset" ? "Password Reset" : "Verification"} Code: ${otp}`,
+        html: getEmailHtml(otp, purpose),
       });
 
       console.log(`[EMAIL DISPATCH - GMAIL] Successfully delivered OTP email to ${toEmail}`);
@@ -1080,6 +1086,7 @@ const registerAuthRoutes = (router: express.Router) => {
       otp,
       expiresAt: Date.now() + 10 * 60 * 1000, // 10 minutes
       attempts: 0,
+      purpose: "registration",
     });
 
     res.json({
@@ -1098,6 +1105,9 @@ const registerAuthRoutes = (router: express.Router) => {
     const pending = pendingOtps.get(email);
     if (!pending) {
       return res.status(400).json({ error: "No pending OTP found for this email. Please request a new verification code." });
+    }
+    if (pending.purpose !== "registration") {
+      return res.status(400).json({ error: "This verification code is for a password reset. Please return to the password reset page." });
     }
 
     if (Date.now() > pending.expiresAt) {
@@ -1299,13 +1309,71 @@ const registerAuthRoutes = (router: express.Router) => {
     res.json({ success: true });
   });
 
-  router.post("/auth/reset-password", (req, res) => {
-    const email = String(req.body.email ?? "").trim().toLowerCase();
-    const newPassword = String(req.body.newPassword ?? "");
-    const user = store.users.find((item) => item.email.toLowerCase() === email);
-    if (!user) return res.status(404).json({ error: "User not found" });
+  router.post("/auth/request-password-reset", async (req, res) => {
+    const email = String(req.body?.email ?? "").trim().toLowerCase();
+    if (!email) return res.status(400).json({ error: "Email address is required" });
+    if (!isValidSmailDomain(email)) {
+      return res.status(400).json({ error: "Only @smail.iitm.ac.in domain email addresses are allowed." });
+    }
 
-    store.authPasswords.set(user.id, newPassword || "password123");
+    const user = store.users.find((item) => item.email.toLowerCase() === email);
+    if (!user) return res.status(404).json({ error: "No account found with this email address." });
+
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const dispatch = await sendVerificationEmail(email, otp, "password-reset");
+    if (!dispatch.sent) {
+      return res.status(500).json({ error: dispatch.error || "Unable to send the password reset verification email." });
+    }
+
+    pendingOtps.set(email, {
+      otp,
+      expiresAt: Date.now() + 10 * 60 * 1000,
+      attempts: 0,
+      purpose: "password-reset",
+    });
+    res.json({ success: true, message: "A password reset code has been sent. It expires in 10 minutes." });
+  });
+
+  router.post("/auth/reset-password", (req, res) => {
+    const email = String(req.body?.email ?? "").trim().toLowerCase();
+    const otp = String(req.body?.otp ?? "").trim();
+    const newPassword = String(req.body?.newPassword ?? "");
+
+    if (!email || !otp || !newPassword) {
+      return res.status(400).json({ error: "Email, verification code, and new password are required." });
+    }
+    if (!isValidSmailDomain(email)) {
+      return res.status(400).json({ error: "Only @smail.iitm.ac.in domain email addresses are allowed." });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({ error: "Password must be at least 6 characters long." });
+    }
+
+    const user = store.users.find((item) => item.email.toLowerCase() === email);
+    if (!user) return res.status(404).json({ error: "No account found with this email address." });
+
+    const pending = pendingOtps.get(email);
+    if (!pending || pending.purpose !== "password-reset") {
+      return res.status(400).json({ error: "No password reset request is active. Please request a new verification code." });
+    }
+    if (Date.now() > pending.expiresAt) {
+      pendingOtps.delete(email);
+      return res.status(400).json({ error: "The verification code has expired. Please request a new one." });
+    }
+    if (pending.otp !== otp) {
+      pending.attempts += 1;
+      if (pending.attempts > 5) {
+        pendingOtps.delete(email);
+        return res.status(400).json({ error: "Too many incorrect attempts. Please request a new code." });
+      }
+      return res.status(400).json({ error: "Invalid verification code. Please check the code sent to your email." });
+    }
+
+    store.authPasswords.set(user.id, newPassword);
+    pendingOtps.delete(email);
+    for (const [token, userId] of store.authTokens.entries()) {
+      if (userId === user.id) store.authTokens.delete(token);
+    }
     commit();
     res.json({ success: true });
   });

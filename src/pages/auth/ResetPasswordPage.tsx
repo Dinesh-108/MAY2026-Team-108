@@ -10,18 +10,41 @@ export const ResetPasswordPage: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleRequestOtp = (e: React.FormEvent) => {
+  const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.toLowerCase().includes('@smail.iitm.ac.in') && !email.toLowerCase().includes('@iitm.ac.in')) {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail.endsWith('smail.iitm.ac.in') && !cleanEmail.endsWith('iitm.ac.in')) {
       setError('Please enter a valid IIT Madras smail address (e.g. ee25b049@smail.iitm.ac.in)');
       return;
     }
     setError('');
-    setStep('otp');
+    setMessage('');
+    setIsLoading(true);
+    try {
+      const res = await fetch('/api/auth/request-password-reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setError(data.error || 'Unable to send a verification code. Please try again.');
+        return;
+      }
+      setEmail(cleanEmail);
+      setMessage(data.message || 'A verification code has been sent to your email address.');
+      setStep('otp');
+    } catch {
+      setError('Unable to connect to the server. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleVerifyOtp = (e: React.FormEvent) => {
+  const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPassword !== confirmPassword) {
       setError('Passwords do not match');
@@ -32,7 +55,25 @@ export const ResetPasswordPage: React.FC = () => {
       return;
     }
     setError('');
-    setStep('success');
+    setMessage('');
+    setIsLoading(true);
+    try {
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, otp: otp.trim(), newPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setError(data.error || 'Unable to reset the password. Please request a new code and try again.');
+        return;
+      }
+      setStep('success');
+    } catch {
+      setError('Unable to connect to the server. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -49,6 +90,12 @@ export const ResetPasswordPage: React.FC = () => {
         {error && (
           <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl font-medium">
             {error}
+          </div>
+        )}
+
+        {message && (
+          <div className="p-3 bg-blue-50 border border-blue-200 text-blue-800 text-xs rounded-xl font-medium">
+            {message}
           </div>
         )}
 
@@ -74,10 +121,11 @@ export const ResetPasswordPage: React.FC = () => {
 
             <button
               type="submit"
+              disabled={isLoading}
               className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl transition-all shadow-xs flex items-center justify-center gap-2"
             >
               <ShieldCheck className="w-4 h-4" />
-              <span>Send Verification OTP</span>
+              <span>{isLoading ? 'Sending OTP...' : 'Send Verification OTP'}</span>
             </button>
           </form>
         )}
@@ -85,7 +133,7 @@ export const ResetPasswordPage: React.FC = () => {
         {step === 'otp' && (
           <form onSubmit={handleVerifyOtp} className="space-y-4">
             <div className="p-3 bg-indigo-50/60 border border-indigo-100 rounded-xl text-xs text-indigo-900">
-              OTP sent to <strong>{email}</strong>. Use test OTP code <code className="bg-indigo-200 px-1.5 py-0.5 rounded font-mono font-bold">123456</code>.
+              A verification code was sent to <strong>{email}</strong>. It expires in 10 minutes.
             </div>
 
             <div>
@@ -133,9 +181,10 @@ export const ResetPasswordPage: React.FC = () => {
 
             <button
               type="submit"
+              disabled={isLoading}
               className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl transition-all shadow-xs"
             >
-              Reset Password & Update Credentials
+              {isLoading ? 'Verifying...' : 'Reset Password & Update Credentials'}
             </button>
           </form>
         )}
