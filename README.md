@@ -135,7 +135,12 @@ SMTP_USER=your_email@gmail.com
 # (Requires 2-Step Verification enabled on your Google Account)
 SMTP_PASS=xxxx xxxx xxxx xxxx
 
-# 3. Optional: Resend API Key (alternative email provider)
+# 3. Google Sign-In (optional): create a Web application OAuth client in Google Cloud.
+# Add the same Client ID to both variables, then restart the app.
+GOOGLE_CLIENT_ID=your_web_client_id.apps.googleusercontent.com
+VITE_GOOGLE_CLIENT_ID=your_web_client_id.apps.googleusercontent.com
+
+# 4. Optional: Resend API Key (alternative email provider)
 # RESEND_API_KEY=re_xxxxxxxxx
 ```
 

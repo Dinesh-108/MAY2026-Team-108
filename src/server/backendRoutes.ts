@@ -1,4 +1,5 @@
 import express, { type Express, type Request, type Response } from "express";
+import { OAuth2Client } from "google-auth-library";
 import type {
   Announcement,
   AttendanceRecord,
@@ -19,6 +20,7 @@ import type {
 import { persistStore, store } from "./relationalStore";
 
 const nowIso = () => new Date().toISOString();
+const googleOAuthClient = new OAuth2Client();
 
 const commit = () => {
   persistStore();
@@ -1051,7 +1053,7 @@ const sendVerificationEmail = async (toEmail: string, otp: string, purpose: "reg
 
 const isValidSmailDomain = (email: string) => {
   const e = email.trim().toLowerCase();
-  return e.endsWith("smail.iitm.ac.in") || e.endsWith("iitm.ac.in");
+  return e.endsWith("@smail.iitm.ac.in") || e.endsWith("@iitm.ac.in");
 };
 
 const registerAuthRoutes = (router: express.Router) => {
@@ -1192,45 +1194,55 @@ const registerAuthRoutes = (router: express.Router) => {
     res.status(201).json({ token, user });
   });
 
-  // 4. Google OAuth / SSO for IITM Smail accounts
-  router.post("/auth/google-sso", (req, res) => {
-    const email = String(req.body?.email ?? "").trim().toLowerCase();
-    const fullName = String(req.body?.fullName ?? req.body?.name ?? "").trim() || email.split("@")[0];
-    const picture = String(req.body?.picture ?? req.body?.profilePicture ?? "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=250");
-
-    if (!email) return res.status(400).json({ error: "Email is required for Google login" });
-    if (!isValidSmailDomain(email)) {
-      return res.status(400).json({ error: "Google sign-in is restricted to @smail.iitm.ac.in and @iitm.ac.in accounts." });
+  // 4. Google Identity Services / SSO for IITM Workspace accounts
+  router.post("/auth/google-sso", async (req, res) => {
+    const credential = String(req.body?.credential ?? "").trim();
+    const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+    if (!clientId) {
+      return res.status(503).json({ error: "Google Sign-In is not configured. Set GOOGLE_CLIENT_ID on the server." });
     }
+    if (!credential) return res.status(400).json({ error: "A Google identity credential is required." });
 
-    let user = store.users.find((u) => u.email.toLowerCase() === email);
-    if (!user) {
-      user = {
-        id: nextId(store.users),
-        fullName: email === "admin@smail.iitm.ac.in" ? "IITM Admin" : fullName,
-        email,
-        phone: "+91 44 2257 8000",
-        department: "Software & AI",
-        academicYear: 2,
-        profilePicture: picture,
-        role: email === "admin@smail.iitm.ac.in" ? "Super Admin" : "Member",
-        currentClubId: store.clubs[0]?.id ?? 1,
-        joinedDate: nowIso(),
-        bio: "Authenticated via IITM Google Workspace",
-        status: "Active",
-      };
-      store.users.unshift(user);
-      store.authPasswords.set(user.id, "google-oauth-session");
+    try {
+      const ticket = await googleOAuthClient.verifyIdToken({ idToken: credential, audience: clientId });
+      const payload = ticket.getPayload();
+      const email = String(payload?.email ?? "").trim().toLowerCase();
+      const hostedDomain = String(payload?.hd ?? "").trim().toLowerCase();
+
+      if (!payload?.email_verified || !isValidSmailDomain(email)) {
+        return res.status(403).json({ error: "Google Sign-In is restricted to verified @smail.iitm.ac.in or @iitm.ac.in accounts." });
+      }
+      if (hostedDomain !== "iitm.ac.in" && hostedDomain !== "smail.iitm.ac.in") {
+        return res.status(403).json({ error: "Please sign in using an IIT Madras Google Workspace account." });
+      }
+
+      let user = store.users.find((item) => item.email.toLowerCase() === email);
+      if (!user) {
+        user = {
+          id: nextId(store.users),
+          fullName: String(payload.name ?? email.split("@")[0]),
+          email,
+          phone: "+91 44 2257 8000",
+          department: "Software & AI",
+          academicYear: 2,
+          profilePicture: String(payload.picture ?? "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=250"),
+          role: "Member",
+          currentClubId: store.clubs[0]?.id ?? 1,
+          joinedDate: nowIso(),
+          bio: "Authenticated via IITM Google Workspace",
+          status: "Active",
+        };
+        store.users.unshift(user);
+      }
+
+      const token = `token-${user.id}-${Math.random().toString(36).slice(2, 10)}`;
+      store.authTokens.set(token, user.id);
+      commit();
+      res.json({ token, user });
+    } catch (error) {
+      console.warn("Google identity token verification failed:", error);
+      res.status(401).json({ error: "Google could not verify this sign-in. Please try again." });
     }
-
-    if (email === "admin@smail.iitm.ac.in") {
-      user.role = "Super Admin";
-    }
-
-    const token = `token-${user.id}-${Math.random().toString(36).slice(2, 10)}`;
-    store.authTokens.set(token, user.id);
-    commit();
-    res.json({ token, user });
   });
 
   // 5. Standard Login

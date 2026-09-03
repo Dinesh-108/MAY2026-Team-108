@@ -16,7 +16,7 @@ interface AppContextType {
   setCurrentUser: (user: User | null) => void;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  loginWithGoogle: (googleUser: { email: string; fullName: string; picture?: string }) => Promise<{ success: boolean; error?: string }>;
+  loginWithGoogle: (credential: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   activeClub: Club;
   setActiveClub: (club: Club) => void;
@@ -190,17 +190,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const loginWithGoogle = async (googleUser: { email: string; fullName: string; picture?: string }): Promise<{ success: boolean; error?: string }> => {
-    const trimmedEmail = googleUser.email.trim().toLowerCase();
-    if (!trimmedEmail.endsWith('smail.iitm.ac.in') && !trimmedEmail.endsWith('iitm.ac.in')) {
-      return { success: false, error: 'Google sign-in is restricted to @smail.iitm.ac.in and @iitm.ac.in domain accounts.' };
-    }
-
+  const loginWithGoogle = async (credential: string): Promise<{ success: boolean; error?: string }> => {
+    if (!credential) return { success: false, error: 'Google did not return a sign-in credential. Please try again.' };
     try {
       const res = await fetch('/api/auth/google-sso', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(googleUser),
+        body: JSON.stringify({ credential }),
       });
 
       if (res.ok) {
@@ -216,33 +212,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const errData = await res.json().catch(() => ({}));
         return { success: false, error: errData.error || 'Google SSO failed' };
       }
-    } catch (err: any) {
-      // Offline / fallback handling for demo
-      let existingUser = users.find(u => u.email.toLowerCase() === trimmedEmail);
-      if (!existingUser) {
-        existingUser = {
-          id: users.length + 1,
-          fullName: googleUser.fullName,
-          email: trimmedEmail,
-          phone: '+91 44 2257 8000',
-          department: 'Software & AI',
-          academicYear: 2,
-          profilePicture: googleUser.picture || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=250',
-          role: trimmedEmail === 'admin@smail.iitm.ac.in' ? 'Super Admin' : 'Member',
-          currentClubId: clubs[0]?.id ?? 1,
-          joinedDate: new Date().toISOString(),
-          bio: 'Authenticated via IITM Google Workspace',
-          status: 'Active',
-        };
-      }
-      const demoToken = `token-google-${Date.now()}`;
-      sessionStorage.setItem('vector_token', demoToken);
-      sessionStorage.setItem('vector_user', JSON.stringify(existingUser));
-      localStorage.setItem('vector_token', demoToken);
-      localStorage.setItem('vector_user', JSON.stringify(existingUser));
-      setCurrentUser(existingUser);
-      setIsAuthenticated(true);
-      return { success: true };
+    } catch {
+      return { success: false, error: 'Unable to contact the sign-in service. Please try again.' };
     }
   };
 
